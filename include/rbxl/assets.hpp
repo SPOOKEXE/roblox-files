@@ -20,7 +20,8 @@ namespace rbxl {
 // Returns nullopt for anything else, including `rbxasset://` file paths.
 std::optional<uint64_t> assetIdFromContent(std::string_view content);
 
-// Every union's asset id in `dom`, sorted and without repeats, and how many
+// Every union's asset id in `dom`, from its `AssetId` or, as Roblox writes it
+// since release 645, its `Content`, sorted and without repeats, and how many
 // unions had no usable id (their mesh is either embedded in MeshData or not
 // in the file at all).
 //
@@ -36,16 +37,17 @@ struct UnionAssetIds {
 UnionAssetIds unionAssetIds(const Dom& dom);
 
 // The mesh asset ids a place's parts draw, sorted and without repeats: each
-// MeshPart's MeshId or MeshContent (the latter is what Roblox writes since
-// release 645) and each FileMesh or SpecialMesh's MeshId. Ids are Roblox
-// `.mesh` assets; unions are not included, see unionAssetIds.
+// MeshPart's, SpecialMesh's or FileMesh's MeshId or MeshContent (the latter
+// is what Roblox writes since release 645). Ids are Roblox `.mesh` assets;
+// unions are not included, see unionAssetIds.
 std::vector<uint64_t> meshAssetIds(const Dom& dom);
 
 // The image asset ids a place's surfaces draw, sorted and without repeats:
 // a MeshPart's TextureID (or TextureContent), every map of a SurfaceAppearance
 // (ColorMap, NormalMap, RoughnessMap, MetalnessMap, each also in its
-// `...Content` spelling), a SpecialMesh's TextureId, and a Decal's or
-// Texture's Texture (or ColorMapContent).
+// `...Content` spelling), a SpecialMesh's TextureId, a Decal's or Texture's
+// Texture (or ColorMapContent), a ParticleEmitter's, Beam's or Trail's
+// Texture, and an ImageLabel's or ImageButton's Image (or ImageContent).
 std::vector<uint64_t> textureAssetIds(const Dom& dom);
 
 }  // namespace rbxl

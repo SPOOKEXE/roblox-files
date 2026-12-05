@@ -66,8 +66,12 @@ UnionAssetIds unionAssetIds(const Dom& dom) {
     for (InstanceId id = 0; dom.valid(id); ++id) {
         if (!isUnionClass(dom.at(id).className)) continue;
         std::optional<uint64_t> asset;
-        if (const Variant* value = dom.getProperty(id, "AssetId"))
-            asset = assetIdFromContent(contentOf(*value));
+        // `Content` is the spelling Roblox writes since release 645.
+        for (const char* property : {"AssetId", "Content"}) {
+            if (asset) break;
+            if (const Variant* value = dom.getProperty(id, property))
+                asset = assetIdFromContent(contentOf(*value));
+        }
         if (!asset) { ++out.unionsWithoutId; continue; }
         out.ids.push_back(*asset);
         if (const Variant* value = dom.getProperty(id, "PhysicalConfigData")) {
@@ -90,10 +94,15 @@ std::vector<uint64_t> textureAssetIds(const Dom& dom) {
         {"SurfaceAppearance",
          {"ColorMap", "ColorMapContent", "NormalMap", "NormalMapContent", "RoughnessMap",
           "RoughnessMapContent", "MetalnessMap", "MetalnessMapContent"}},
-        {"SpecialMesh", {"TextureId"}},
-        {"FileMesh", {"TextureId"}},
+        {"SpecialMesh", {"TextureId", "TextureContent"}},
+        {"FileMesh", {"TextureId", "TextureContent"}},
         {"Decal", {"Texture", "TextureContent", "ColorMapContent"}},
         {"Texture", {"Texture", "TextureContent", "ColorMapContent"}},
+        {"ParticleEmitter", {"Texture", "TextureContent"}},
+        {"Beam", {"Texture", "TextureContent"}},
+        {"Trail", {"Texture", "TextureContent"}},
+        {"ImageLabel", {"Image", "ImageContent"}},
+        {"ImageButton", {"Image", "ImageContent"}},
     };
     std::vector<uint64_t> ids;
     for (InstanceId id = 0; dom.valid(id); ++id) {
@@ -116,10 +125,8 @@ std::vector<uint64_t> meshAssetIds(const Dom& dom) {
     std::vector<uint64_t> ids;
     for (InstanceId id = 0; dom.valid(id); ++id) {
         const std::string& className = dom.at(id).className;
-        const bool meshPart = className == "MeshPart";
-        if (!meshPart && className != "SpecialMesh" && className != "FileMesh") continue;
+        if (className != "MeshPart" && className != "SpecialMesh" && className != "FileMesh") continue;
         for (const char* property : {"MeshId", "MeshContent"}) {
-            if (!meshPart && std::string(property) == "MeshContent") continue;
             if (const Variant* value = dom.getProperty(id, property)) {
                 if (const auto asset = assetIdFromContent(contentOf(*value))) ids.push_back(*asset);
             }

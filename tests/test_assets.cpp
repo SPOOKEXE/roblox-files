@@ -31,6 +31,8 @@ TEST_CASE("meshAssetIds reads MeshId, MeshContent and special meshes once each")
     dom.setProperty(modern, "MeshContent", Variant(content));
     const auto special = dom.create("SpecialMesh");
     dom.setProperty(special, "MeshId", Variant(ContentId{"http://www.roblox.com/asset/?id=5"}));
+    const auto modernSpecial = dom.create("SpecialMesh");
+    dom.setProperty(modernSpecial, "MeshContent", Variant(content));
     const auto decal = dom.create("Decal");
     dom.setProperty(decal, "MeshId", Variant(ContentId{"rbxassetid://77"}));
     const auto union_ = dom.create("UnionOperation");
@@ -51,10 +53,17 @@ TEST_CASE("textureAssetIds reads every surface slot once each") {
     dom.setProperty(surface, "NormalMap", Variant(ContentId{"rbxassetid://3"}));
     const auto decal = dom.create("Decal");
     dom.setProperty(decal, "Texture", Variant(ContentId{"rbxassetid://1"}));
+    const auto particles = dom.create("ParticleEmitter");
+    dom.setProperty(particles, "Texture", Variant(ContentId{"rbxassetid://4"}));
+    const auto label = dom.create("ImageLabel");
+    Content image;
+    image.sourceType = Content::SourceType::Uri;
+    image.uri = "rbxassetid://5";
+    dom.setProperty(label, "ImageContent", Variant(image));
     const auto sound = dom.create("Sound");
     dom.setProperty(sound, "Texture", Variant(ContentId{"rbxassetid://9"}));
 
-    CHECK(textureAssetIds(dom) == std::vector<uint64_t>{1, 2, 3});
+    CHECK(textureAssetIds(dom) == std::vector<uint64_t>{1, 2, 3, 4, 5});
 }
 
 TEST_CASE("unionAssetIds collects each union's id once and counts unions without one") {
@@ -69,12 +78,17 @@ TEST_CASE("unionAssetIds collects each union's id once and counts unions without
     modern.sourceType = Content::SourceType::Uri;
     modern.uri = "rbxassetid://3";
     dom.setProperty(c, "AssetId", Variant(modern));
+    const auto current = dom.create("UnionOperation");
+    Content union5;
+    union5.sourceType = Content::SourceType::Uri;
+    union5.uri = "https://www.roblox.com//asset/?id=5";
+    dom.setProperty(current, "Content", Variant(union5));
     dom.create("UnionOperation");  // no AssetId: its mesh is not referenced
     const auto part = dom.create("Part");
     dom.setProperty(part, "AssetId", Variant(std::string("rbxassetid://99")));
 
     const UnionAssetIds found = unionAssetIds(dom);
-    CHECK(found.ids == std::vector<uint64_t>{3, 7});
+    CHECK(found.ids == std::vector<uint64_t>{3, 5, 7});
     CHECK(found.unionsWithoutId == 1);
     CHECK(found.physics.size() == 1);
     CHECK(found.physics.at(7) == "CSGPHS-seven");
