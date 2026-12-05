@@ -3,7 +3,7 @@ set_target_properties(rbxl_cli PROPERTIES OUTPUT_NAME rbxl)
 target_link_libraries(rbxl_cli PRIVATE rbxl)
 target_include_directories(rbxl_cli PRIVATE ${CMAKE_SOURCE_DIR}/src)
 
-# `download-unions` needs HTTPS. libcurl is optional so the rest of the CLI
+# `download-assets` needs HTTPS. libcurl is optional so the rest of the CLI
 # still builds without it; the command then reports that it is unavailable.
 find_package(CURL QUIET)
 if(CURL_FOUND)

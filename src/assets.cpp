@@ -80,4 +80,22 @@ UnionAssetIds unionAssetIds(const Dom& dom) {
     return out;
 }
 
+std::vector<uint64_t> meshAssetIds(const Dom& dom) {
+    std::vector<uint64_t> ids;
+    for (InstanceId id = 0; dom.valid(id); ++id) {
+        const std::string& className = dom.at(id).className;
+        const bool meshPart = className == "MeshPart";
+        if (!meshPart && className != "SpecialMesh" && className != "FileMesh") continue;
+        for (const char* property : {"MeshId", "MeshContent"}) {
+            if (!meshPart && std::string(property) == "MeshContent") continue;
+            if (const Variant* value = dom.getProperty(id, property)) {
+                if (const auto asset = assetIdFromContent(contentOf(*value))) ids.push_back(*asset);
+            }
+        }
+    }
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    return ids;
+}
+
 }  // namespace rbxl

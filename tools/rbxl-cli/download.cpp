@@ -1,5 +1,9 @@
-// `rbxl download-unions`: fetches the baked mesh asset behind every union in a
-// place and saves Roblox's raw response as `<out_dir>/<asset id>.rbxm`.
+// `rbxl download-assets`: fetches the meshes a place's parts draw and saves
+// Roblox's raw responses under their asset ids in one folder:
+//
+// - each MeshPart or SpecialMesh mesh as `<asset id>.mesh`, a Roblox mesh file
+//   (`version 1.00` to `version 5.00` and later);
+// - the baked mesh behind every union as `<asset id>.rbxm`.
 //
 // Beside each one it writes `<asset id>.physics`: that union's
 // PhysicalConfigData bytes from the place. A union in another place that has
@@ -136,9 +140,9 @@ std::string downloadAsset(uint64_t id, const std::string& cookie, const std::fil
 
 }  // namespace
 
-int cmdDownloadUnions(const std::vector<std::string>& args) {
+int cmdDownloadAssets(const std::vector<std::string>& args) {
     if (args.size() < 4) {
-        std::cerr << "usage: rbxl download-unions <place> <out_dir> [--force]\n";
+        std::cerr << "usage: rbxl download-assets <place> <out_dir> [--force]\n";
         return 1;
     }
     const std::string& place = args[2];
@@ -151,12 +155,13 @@ int cmdDownloadUnions(const std::vector<std::string>& args) {
 
     auto loaded = rbxl::loadFile(place);
     if (!loaded) { std::cerr << "error: " << loaded.error().toString() << "\n"; return 1; }
-    const rbxl::UnionAssetIds found = rbxl::unionAssetIds(loaded.value());
-    std::cout << found.ids.size() << " union asset(s) referenced";
-    if (found.unionsWithoutId)
-        std::cout << "; " << found.unionsWithoutId << " union(s) have no AssetId and are skipped";
+    const rbxl::UnionAssetIds unions = rbxl::unionAssetIds(loaded.value());
+    const std::vector<uint64_t> meshes = rbxl::meshAssetIds(loaded.value());
+    std::cout << unions.ids.size() << " union asset(s) and " << meshes.size() << " mesh asset(s) referenced";
+    if (unions.unionsWithoutId)
+        std::cout << "; " << unions.unionsWithoutId << " union(s) have no AssetId and are skipped";
     std::cout << "\n";
-    if (found.ids.empty()) return 0;
+    if (unions.ids.empty() && meshes.empty()) return 0;
 
     const char* env = std::getenv("ROBLOSECURITY");
     const std::string cookie = env ? env : "";
@@ -167,17 +172,23 @@ int cmdDownloadUnions(const std::vector<std::string>& args) {
     std::filesystem::create_directories(outDir, ec);
     if (ec) { std::cerr << "error: cannot create " << outDir << ": " << ec.message() << "\n"; return 1; }
 
-    curl_global_init(CURL_GLOBAL_DEFAULT);
-    std::size_t saved = 0, skipped = 0, failed = 0;
-    for (const auto& [id, bytes] : found.physics) {
+    for (const auto& [id, bytes] : unions.physics) {
         const auto path = outDir / (std::to_string(id) + ".physics");
         if (!force && std::filesystem::exists(path)) continue;
         std::ofstream out(path, std::ios::binary);
         out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
         if (!out) std::cerr << "failed to write " << path.string() << "\n";
     }
-    for (uint64_t id : found.ids) {
-        const auto path = outDir / (std::to_string(id) + ".rbxm");
+
+    // Unions as `.rbxm`, part meshes as `.mesh`: what Roblox serves for each.
+    std::vector<std::pair<uint64_t, const char*>> wanted;
+    for (uint64_t id : unions.ids) wanted.emplace_back(id, ".rbxm");
+    for (uint64_t id : meshes) wanted.emplace_back(id, ".mesh");
+
+    curl_global_init(CURL_GLOBAL_DEFAULT);
+    std::size_t saved = 0, skipped = 0, failed = 0;
+    for (const auto& [id, extension] : wanted) {
+        const auto path = outDir / (std::to_string(id) + extension);
         if (!force && std::filesystem::exists(path)) { ++skipped; continue; }
         const std::string failure = downloadAsset(id, cookie, path);
         if (failure.empty()) {

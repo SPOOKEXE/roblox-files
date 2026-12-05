@@ -20,6 +20,25 @@ TEST_CASE("assetIdFromContent refuses what is not an asset id") {
     CHECK_FALSE(assetIdFromContent("99999999999999999999999"));
 }
 
+TEST_CASE("meshAssetIds reads MeshId, MeshContent and special meshes once each") {
+    Dom dom;
+    const auto legacy = dom.create("MeshPart");
+    dom.setProperty(legacy, "MeshId", Variant(ContentId{"rbxassetid://5"}));
+    const auto modern = dom.create("MeshPart");
+    Content content;
+    content.sourceType = Content::SourceType::Uri;
+    content.uri = "rbxassetid://9";
+    dom.setProperty(modern, "MeshContent", Variant(content));
+    const auto special = dom.create("SpecialMesh");
+    dom.setProperty(special, "MeshId", Variant(ContentId{"http://www.roblox.com/asset/?id=5"}));
+    const auto decal = dom.create("Decal");
+    dom.setProperty(decal, "MeshId", Variant(ContentId{"rbxassetid://77"}));
+    const auto union_ = dom.create("UnionOperation");
+    dom.setProperty(union_, "AssetId", Variant(ContentId{"rbxassetid://88"}));
+
+    CHECK(meshAssetIds(dom) == std::vector<uint64_t>{5, 9});
+}
+
 TEST_CASE("unionAssetIds collects each union's id once and counts unions without one") {
     Dom dom;
     const auto a = dom.create("UnionOperation");

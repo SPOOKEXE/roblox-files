@@ -1,10 +1,9 @@
 #pragma once
 // Asset references inside a decoded place.
 //
-// A union (UnionOperation, NegateOperation, IntersectOperation) saved by
-// Roblox Studio usually keeps its baked mesh on Roblox's servers and only an
-// `AssetId` in the file. These helpers find those ids so a tool can fetch
-// them; they do no network access themselves.
+// A place keeps only asset ids for the meshes its parts draw: a MeshPart's
+// MeshId, and a union's baked mesh behind its `AssetId`. These helpers find
+// those ids so a tool can fetch them; they do no network access themselves.
 #include <rbxl/dom.hpp>
 
 #include <cstdint>
@@ -35,5 +34,11 @@ struct UnionAssetIds {
     std::map<uint64_t, std::string> physics;
 };
 UnionAssetIds unionAssetIds(const Dom& dom);
+
+// The mesh asset ids a place's parts draw, sorted and without repeats: each
+// MeshPart's MeshId or MeshContent (the latter is what Roblox writes since
+// release 645) and each FileMesh or SpecialMesh's MeshId. Ids are Roblox
+// `.mesh` assets; unions are not included, see unionAssetIds.
+std::vector<uint64_t> meshAssetIds(const Dom& dom);
 
 }  // namespace rbxl

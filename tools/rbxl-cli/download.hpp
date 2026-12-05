@@ -2,6 +2,6 @@
 #include <string>
 #include <vector>
 
-// `rbxl download-unions <place> <out_dir> [--force]`. Only built when CMake
+// `rbxl download-assets <place> <out_dir> [--force]`. Only built when CMake
 // finds libcurl; see tools/rbxl-cli/CMakeLists.txt.
-int cmdDownloadUnions(const std::vector<std::string>& args);
+int cmdDownloadAssets(const std::vector<std::string>& args);
