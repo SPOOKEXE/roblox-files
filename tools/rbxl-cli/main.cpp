@@ -33,7 +33,7 @@ static void usage() {
         << "  rbxl dump <file> [--props]                 Print the instance tree\n"
         << "  rbxl export-terrain <file> <output.obj>    Export terrain as OBJ mesh\n"
         << "  rbxl export-obj <file> <output_dir>        Export parts as OBJ files\n"
-        << "  rbxl download-assets <file> <output_dir>   Save part meshes as <id>.mesh, unions as <id>.rbxm\n"
+        << "  rbxl download-assets <file> <output_dir>   Save meshes, union meshes and textures under their ids\n"
         << "\n"
         << "Convert options:\n"
         << "  --lz4              Use LZ4 compression (binary output)\n"

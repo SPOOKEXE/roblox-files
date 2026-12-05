@@ -39,6 +39,24 @@ TEST_CASE("meshAssetIds reads MeshId, MeshContent and special meshes once each")
     CHECK(meshAssetIds(dom) == std::vector<uint64_t>{5, 9});
 }
 
+TEST_CASE("textureAssetIds reads every surface slot once each") {
+    Dom dom;
+    const auto part = dom.create("MeshPart");
+    dom.setProperty(part, "TextureID", Variant(ContentId{"rbxassetid://1"}));
+    const auto surface = dom.create("SurfaceAppearance");
+    Content colour;
+    colour.sourceType = Content::SourceType::Uri;
+    colour.uri = "rbxassetid://2";
+    dom.setProperty(surface, "ColorMapContent", Variant(colour));
+    dom.setProperty(surface, "NormalMap", Variant(ContentId{"rbxassetid://3"}));
+    const auto decal = dom.create("Decal");
+    dom.setProperty(decal, "Texture", Variant(ContentId{"rbxassetid://1"}));
+    const auto sound = dom.create("Sound");
+    dom.setProperty(sound, "Texture", Variant(ContentId{"rbxassetid://9"}));
+
+    CHECK(textureAssetIds(dom) == std::vector<uint64_t>{1, 2, 3});
+}
+
 TEST_CASE("unionAssetIds collects each union's id once and counts unions without one") {
     Dom dom;
     const auto a = dom.create("UnionOperation");

@@ -80,6 +80,38 @@ UnionAssetIds unionAssetIds(const Dom& dom) {
     return out;
 }
 
+std::vector<uint64_t> textureAssetIds(const Dom& dom) {
+    struct Slots {
+        const char* className;
+        std::vector<const char*> properties;
+    };
+    static const std::vector<Slots> slots = {
+        {"MeshPart", {"TextureID", "TextureContent"}},
+        {"SurfaceAppearance",
+         {"ColorMap", "ColorMapContent", "NormalMap", "NormalMapContent", "RoughnessMap",
+          "RoughnessMapContent", "MetalnessMap", "MetalnessMapContent"}},
+        {"SpecialMesh", {"TextureId"}},
+        {"FileMesh", {"TextureId"}},
+        {"Decal", {"Texture", "TextureContent", "ColorMapContent"}},
+        {"Texture", {"Texture", "TextureContent", "ColorMapContent"}},
+    };
+    std::vector<uint64_t> ids;
+    for (InstanceId id = 0; dom.valid(id); ++id) {
+        const std::string& className = dom.at(id).className;
+        for (const Slots& slot : slots) {
+            if (className != slot.className) continue;
+            for (const char* property : slot.properties) {
+                if (const Variant* value = dom.getProperty(id, property)) {
+                    if (const auto asset = assetIdFromContent(contentOf(*value))) ids.push_back(*asset);
+                }
+            }
+        }
+    }
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    return ids;
+}
+
 std::vector<uint64_t> meshAssetIds(const Dom& dom) {
     std::vector<uint64_t> ids;
     for (InstanceId id = 0; dom.valid(id); ++id) {

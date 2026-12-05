@@ -41,4 +41,11 @@ UnionAssetIds unionAssetIds(const Dom& dom);
 // `.mesh` assets; unions are not included, see unionAssetIds.
 std::vector<uint64_t> meshAssetIds(const Dom& dom);
 
+// The image asset ids a place's surfaces draw, sorted and without repeats:
+// a MeshPart's TextureID (or TextureContent), every map of a SurfaceAppearance
+// (ColorMap, NormalMap, RoughnessMap, MetalnessMap, each also in its
+// `...Content` spelling), a SpecialMesh's TextureId, and a Decal's or
+// Texture's Texture (or ColorMapContent).
+std::vector<uint64_t> textureAssetIds(const Dom& dom);
+
 }  // namespace rbxl

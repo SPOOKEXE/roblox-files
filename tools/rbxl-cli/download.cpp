@@ -3,7 +3,10 @@
 //
 // - each MeshPart or SpecialMesh mesh as `<asset id>.mesh`, a Roblox mesh file
 //   (`version 1.00` to `version 5.00` and later);
-// - the baked mesh behind every union as `<asset id>.rbxm`.
+// - the baked mesh behind every union as `<asset id>.rbxm`;
+// - each image a surface draws (a MeshPart's texture, every SurfaceAppearance
+//   map, a SpecialMesh's texture, a Decal's or Texture's image) as
+//   `<asset id>.png` or `.jpg`, by what Roblox sent.
 //
 // Beside each one it writes `<asset id>.physics`: that union's
 // PhysicalConfigData bytes from the place. A union in another place that has
@@ -108,9 +111,9 @@ Response getWithRetry(const std::string& url, const std::string& cookie) {
     return r;
 }
 
-// Downloads one asset to `path`. Returns an empty string on success, else why
-// it failed.
-std::string downloadAsset(uint64_t id, const std::string& cookie, const std::filesystem::path& path) {
+// Fetches one asset's bytes. Returns an empty string on success, else why it
+// failed.
+std::string fetchAsset(uint64_t id, const std::string& cookie, std::string& body) {
     const std::string api = "https://assetdelivery.roblox.com/v2/assetId/" + std::to_string(id);
     const Response meta = getWithRetry(api, cookie);
     if (!meta.error.empty()) return meta.error;
@@ -120,22 +123,37 @@ std::string downloadAsset(uint64_t id, const std::string& cookie, const std::fil
         return "HTTP " + std::to_string(meta.status) + (message ? ": " + *message : std::string());
     }
     // The location is a signed CDN URL; the cookie is not sent there.
-    const Response asset = getWithRetry(*location, "");
+    Response asset = getWithRetry(*location, "");
     if (!asset.error.empty()) return asset.error;
     if (asset.status != 200) return "CDN HTTP " + std::to_string(asset.status);
+    body = std::move(asset.body);
+    return {};
+}
 
-    // Written beside the destination and renamed, so an interrupted run never
-    // leaves a truncated file that a later run would skip as already present.
+// Writes `bytes` to `path`, beside it first and then renamed, so an
+// interrupted run never leaves a truncated file that a later run would skip
+// as already present. Returns an empty string on success, else why it failed.
+std::string writeAtomically(const std::filesystem::path& path, const std::string& bytes) {
     const std::filesystem::path partial = path.string() + ".part";
     {
         std::ofstream out(partial, std::ios::binary);
-        out.write(asset.body.data(), static_cast<std::streamsize>(asset.body.size()));
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
         if (!out) return "cannot write " + partial.string();
     }
     std::error_code ec;
     std::filesystem::rename(partial, path, ec);
     if (ec) return "cannot rename " + partial.string() + ": " + ec.message();
     return {};
+}
+
+// The extension an image is saved under, from its first bytes: Roblox serves
+// PNG and JPEG; anything else is kept as `.image` for the caller to inspect.
+const char* imageExtension(const std::string& bytes) {
+    if (bytes.size() >= 8 && bytes.compare(0, 8, "\x89PNG\r\n\x1a\n") == 0) return ".png";
+    if (bytes.size() >= 3 && static_cast<unsigned char>(bytes[0]) == 0xFF &&
+        static_cast<unsigned char>(bytes[1]) == 0xD8 && static_cast<unsigned char>(bytes[2]) == 0xFF)
+        return ".jpg";
+    return ".image";
 }
 
 }  // namespace
@@ -157,11 +175,13 @@ int cmdDownloadAssets(const std::vector<std::string>& args) {
     if (!loaded) { std::cerr << "error: " << loaded.error().toString() << "\n"; return 1; }
     const rbxl::UnionAssetIds unions = rbxl::unionAssetIds(loaded.value());
     const std::vector<uint64_t> meshes = rbxl::meshAssetIds(loaded.value());
-    std::cout << unions.ids.size() << " union asset(s) and " << meshes.size() << " mesh asset(s) referenced";
+    const std::vector<uint64_t> textures = rbxl::textureAssetIds(loaded.value());
+    std::cout << unions.ids.size() << " union asset(s), " << meshes.size() << " mesh asset(s) and "
+              << textures.size() << " image asset(s) referenced";
     if (unions.unionsWithoutId)
         std::cout << "; " << unions.unionsWithoutId << " union(s) have no AssetId and are skipped";
     std::cout << "\n";
-    if (unions.ids.empty() && meshes.empty()) return 0;
+    if (unions.ids.empty() && meshes.empty() && textures.empty()) return 0;
 
     const char* env = std::getenv("ROBLOSECURITY");
     const std::string cookie = env ? env : "";
@@ -180,17 +200,28 @@ int cmdDownloadAssets(const std::vector<std::string>& args) {
         if (!out) std::cerr << "failed to write " << path.string() << "\n";
     }
 
-    // Unions as `.rbxm`, part meshes as `.mesh`: what Roblox serves for each.
-    std::vector<std::pair<uint64_t, const char*>> wanted;
+    // Unions as `.rbxm`, part meshes as `.mesh` and images by their format:
+    // what Roblox serves for each. An empty extension means "decide from the
+    // bytes", for images.
+    std::vector<std::pair<uint64_t, std::string>> wanted;
     for (uint64_t id : unions.ids) wanted.emplace_back(id, ".rbxm");
     for (uint64_t id : meshes) wanted.emplace_back(id, ".mesh");
+    for (uint64_t id : textures) wanted.emplace_back(id, "");
 
     curl_global_init(CURL_GLOBAL_DEFAULT);
     std::size_t saved = 0, skipped = 0, failed = 0;
     for (const auto& [id, extension] : wanted) {
-        const auto path = outDir / (std::to_string(id) + extension);
-        if (!force && std::filesystem::exists(path)) { ++skipped; continue; }
-        const std::string failure = downloadAsset(id, cookie, path);
+        const std::string stem = std::to_string(id);
+        bool present = false;
+        for (const char* known : {".rbxm", ".mesh", ".png", ".jpg", ".image"}) {
+            if ((extension.empty() || extension == known) && std::filesystem::exists(outDir / (stem + known)))
+                present = true;
+        }
+        if (!force && present) { ++skipped; continue; }
+        std::string body;
+        std::string failure = fetchAsset(id, cookie, body);
+        std::filesystem::path path = outDir / (stem + (extension.empty() ? imageExtension(body) : extension));
+        if (failure.empty()) failure = writeAtomically(path, body);
         if (failure.empty()) {
             ++saved;
             std::cout << "saved " << path.string() << "\n";
