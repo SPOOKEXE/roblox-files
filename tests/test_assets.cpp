@@ -24,6 +24,7 @@ TEST_CASE("unionAssetIds collects each union's id once and counts unions without
     Dom dom;
     const auto a = dom.create("UnionOperation");
     dom.setProperty(a, "AssetId", Variant(std::string("https://www.roblox.com//asset/?id=7")));
+    dom.setProperty(a, "PhysicalConfigData", Variant(SharedString{"", "CSGPHS-seven"}));
     const auto b = dom.create("UnionOperation");
     dom.setProperty(b, "AssetId", Variant(ContentId{"rbxassetid://7"}));
     const auto c = dom.create("NegateOperation");
@@ -38,4 +39,6 @@ TEST_CASE("unionAssetIds collects each union's id once and counts unions without
     const UnionAssetIds found = unionAssetIds(dom);
     CHECK(found.ids == std::vector<uint64_t>{3, 7});
     CHECK(found.unionsWithoutId == 1);
+    CHECK(found.physics.size() == 1);
+    CHECK(found.physics.at(7) == "CSGPHS-seven");
 }

@@ -8,7 +8,9 @@
 #include <rbxl/dom.hpp>
 
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -22,9 +24,15 @@ std::optional<uint64_t> assetIdFromContent(std::string_view content);
 // Every union's asset id in `dom`, sorted and without repeats, and how many
 // unions had no usable id (their mesh is either embedded in MeshData or not
 // in the file at all).
+//
+// `physics` holds, for each id, the first non-empty PhysicalConfigData (the
+// union's CSGPHS collision data) seen on a union with that id. Roblox keeps
+// those bytes in a place even when a union's AssetId is gone, so they let a
+// caller recognise the same union in another place.
 struct UnionAssetIds {
     std::vector<uint64_t> ids;
     std::size_t unionsWithoutId = 0;
+    std::map<uint64_t, std::string> physics;
 };
 UnionAssetIds unionAssetIds(const Dom& dom);
 

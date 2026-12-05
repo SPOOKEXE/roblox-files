@@ -1,6 +1,11 @@
 // `rbxl download-unions`: fetches the baked mesh asset behind every union in a
 // place and saves Roblox's raw response as `<out_dir>/<asset id>.rbxm`.
 //
+// Beside each one it writes `<asset id>.physics`: that union's
+// PhysicalConfigData bytes from the place. A union in another place that has
+// lost its AssetId still carries identical bytes, so an importer can find its
+// mesh by comparing them.
+//
 // Each saved file is a PartOperationAsset model whose MeshData property holds
 // the union's CSGMDL mesh (obfuscated in versions 2 and 4). Nothing here
 // decodes it; the files are left exactly as Roblox served them so they can be
@@ -164,6 +169,13 @@ int cmdDownloadUnions(const std::vector<std::string>& args) {
 
     curl_global_init(CURL_GLOBAL_DEFAULT);
     std::size_t saved = 0, skipped = 0, failed = 0;
+    for (const auto& [id, bytes] : found.physics) {
+        const auto path = outDir / (std::to_string(id) + ".physics");
+        if (!force && std::filesystem::exists(path)) continue;
+        std::ofstream out(path, std::ios::binary);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        if (!out) std::cerr << "failed to write " << path.string() << "\n";
+    }
     for (uint64_t id : found.ids) {
         const auto path = outDir / (std::to_string(id) + ".rbxm");
         if (!force && std::filesystem::exists(path)) { ++skipped; continue; }

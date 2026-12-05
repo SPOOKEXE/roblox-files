@@ -68,8 +68,12 @@ UnionAssetIds unionAssetIds(const Dom& dom) {
         std::optional<uint64_t> asset;
         if (const Variant* value = dom.getProperty(id, "AssetId"))
             asset = assetIdFromContent(contentOf(*value));
-        if (asset) out.ids.push_back(*asset);
-        else ++out.unionsWithoutId;
+        if (!asset) { ++out.unionsWithoutId; continue; }
+        out.ids.push_back(*asset);
+        if (const Variant* value = dom.getProperty(id, "PhysicalConfigData")) {
+            const auto* shared = std::get_if<SharedString>(value);
+            if (shared && !shared->value.empty()) out.physics.emplace(*asset, shared->value);
+        }
     }
     std::sort(out.ids.begin(), out.ids.end());
     out.ids.erase(std::unique(out.ids.begin(), out.ids.end()), out.ids.end());
