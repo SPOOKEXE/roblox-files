@@ -9,11 +9,13 @@ TEST_CASE("assetIdFromContent reads every spelling Roblox writes") {
     CHECK(assetIdFromContent("https://www.roblox.com//asset/?id=5008593707") == 5008593707ull);
     CHECK(assetIdFromContent("http://www.roblox.com/asset/?version=1&id=42") == 42ull);
     CHECK(assetIdFromContent("123") == 123ull);
+    CHECK(assetIdFromContent("rbxassetid://168892432 ") == 168892432ull);
 }
 
 TEST_CASE("assetIdFromContent refuses what is not an asset id") {
     CHECK_FALSE(assetIdFromContent(""));
     CHECK_FALSE(assetIdFromContent("rbxasset://fonts/union.mesh"));
+    CHECK_FALSE(assetIdFromContent("rbxthumb://type=AvatarHeadShot&id=1041213550&w=150&h=150"));
     CHECK_FALSE(assetIdFromContent("rbxassetid://"));
     CHECK_FALSE(assetIdFromContent("rbxassetid://12abc"));
     CHECK_FALSE(assetIdFromContent("12abc"));

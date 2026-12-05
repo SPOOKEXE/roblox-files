@@ -2,6 +2,7 @@
 #include <rbxl/variant.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <string>
 
 namespace rbxl {
@@ -42,6 +43,12 @@ bool isUnionClass(const std::string& className) {
 }  // namespace
 
 std::optional<uint64_t> assetIdFromContent(std::string_view content) {
+    // Roblox Studio keeps whitespace typed around an id; it means nothing.
+    while (!content.empty() && std::isspace(static_cast<unsigned char>(content.front()))) content.remove_prefix(1);
+    while (!content.empty() && std::isspace(static_cast<unsigned char>(content.back()))) content.remove_suffix(1);
+    // A generated thumbnail (an avatar headshot, say) names a user or place,
+    // not an asset.
+    if (content.substr(0, 11) == "rbxthumb://") return std::nullopt;
     constexpr std::string_view kScheme = "rbxassetid://";
     if (content.substr(0, kScheme.size()) == kScheme) {
         const auto rest = content.substr(kScheme.size());

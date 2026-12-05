@@ -17,7 +17,8 @@ namespace rbxl {
 
 // The numeric asset id in a content string: `rbxassetid://123`,
 // `https://www.roblox.com/asset/?id=123`, `...&id=123`, or a bare `123`.
-// Returns nullopt for anything else, including `rbxasset://` file paths.
+// Surrounding whitespace is ignored. Returns nullopt for anything else,
+// including `rbxasset://` file paths and `rbxthumb://` generated thumbnails.
 std::optional<uint64_t> assetIdFromContent(std::string_view content);
 
 // Every union's asset id in `dom`, from its `AssetId` or, as Roblox writes it
