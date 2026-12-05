@@ -1,0 +1,79 @@
+#include <rbxl/assets.hpp>
+#include <rbxl/variant.hpp>
+
+#include <algorithm>
+#include <string>
+
+namespace rbxl {
+
+namespace {
+
+// Digits at the start of `s` as a number; nullopt when there are none or they
+// overflow.
+std::optional<uint64_t> leadingNumber(std::string_view s) {
+    uint64_t value = 0;
+    std::size_t n = 0;
+    while (n < s.size() && s[n] >= '0' && s[n] <= '9') {
+        const uint64_t digit = static_cast<uint64_t>(s[n] - '0');
+        if (value > (UINT64_MAX - digit) / 10) return std::nullopt;
+        value = value * 10 + digit;
+        ++n;
+    }
+    if (n == 0) return std::nullopt;
+    return value;
+}
+
+// The content string a property holds, for the types Roblox has used for
+// `AssetId` over time.
+std::string_view contentOf(const Variant& value) {
+    if (const auto* s = std::get_if<std::string>(&value)) return *s;
+    if (const auto* c = std::get_if<ContentId>(&value)) return c->url;
+    if (const auto* c = std::get_if<Content>(&value)) {
+        if (c->sourceType == Content::SourceType::Uri) return c->uri;
+    }
+    return {};
+}
+
+bool isUnionClass(const std::string& className) {
+    return className == "UnionOperation" || className == "NegateOperation" ||
+           className == "IntersectOperation" || className == "PartOperation";
+}
+
+}  // namespace
+
+std::optional<uint64_t> assetIdFromContent(std::string_view content) {
+    constexpr std::string_view kScheme = "rbxassetid://";
+    if (content.substr(0, kScheme.size()) == kScheme) {
+        const auto rest = content.substr(kScheme.size());
+        const auto id = leadingNumber(rest);
+        // The whole remainder must be the id.
+        if (id && std::to_string(*id).size() == rest.size()) return id;
+        return std::nullopt;
+    }
+    // `?id=` or `&id=` in a URL.
+    for (std::string_view key : {std::string_view("?id="), std::string_view("&id=")}) {
+        const auto at = content.find(key);
+        if (at != std::string_view::npos) return leadingNumber(content.substr(at + key.size()));
+    }
+    // A bare number.
+    const auto id = leadingNumber(content);
+    if (id && std::to_string(*id).size() == content.size()) return id;
+    return std::nullopt;
+}
+
+UnionAssetIds unionAssetIds(const Dom& dom) {
+    UnionAssetIds out;
+    for (InstanceId id = 0; dom.valid(id); ++id) {
+        if (!isUnionClass(dom.at(id).className)) continue;
+        std::optional<uint64_t> asset;
+        if (const Variant* value = dom.getProperty(id, "AssetId"))
+            asset = assetIdFromContent(contentOf(*value));
+        if (asset) out.ids.push_back(*asset);
+        else ++out.unionsWithoutId;
+    }
+    std::sort(out.ids.begin(), out.ids.end());
+    out.ids.erase(std::unique(out.ids.begin(), out.ids.end()), out.ids.end());
+    return out;
+}
+
+}  // namespace rbxl

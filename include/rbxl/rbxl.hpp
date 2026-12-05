@@ -13,3 +13,4 @@
 #include <rbxl/version.hpp>
 #include <rbxl/reflection.hpp>
 #include <rbxl/format.hpp>
+#include <rbxl/assets.hpp>

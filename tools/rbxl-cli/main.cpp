@@ -1,6 +1,8 @@
-// rbxl CLI — format conversion, info, terrain export, and OBJ export.
-// No external argument-parsing library; hand-rolled to keep the dependency tree
-// at zero beyond the rbxl library itself.
+// rbxl CLI — format conversion, info, terrain export, OBJ export and union
+// asset download. No external argument-parsing library; hand-rolled. The only
+// dependency beyond the rbxl library is libcurl, and only for download-unions.
+#include "download.hpp"
+
 #include <rbxl/rbxl.hpp>
 #include <rbxl/blob.hpp>
 
@@ -31,6 +33,7 @@ static void usage() {
         << "  rbxl dump <file> [--props]                 Print the instance tree\n"
         << "  rbxl export-terrain <file> <output.obj>    Export terrain as OBJ mesh\n"
         << "  rbxl export-obj <file> <output_dir>        Export parts as OBJ files\n"
+        << "  rbxl download-unions <file> <output_dir>   Save each union's mesh asset as <id>.rbxm\n"
         << "\n"
         << "Convert options:\n"
         << "  --lz4              Use LZ4 compression (binary output)\n"
@@ -39,7 +42,11 @@ static void usage() {
         << "  --level N          Compression level (default: 3)\n"
         << "\n"
         << "Export-obj options:\n"
-        << "  --per-class        Write one .obj per class instead of one merged file\n";
+        << "  --per-class        Write one .obj per class instead of one merged file\n"
+        << "\n"
+        << "Download-unions options:\n"
+        << "  --force            Download again even when <id>.rbxm already exists\n"
+        << "  Reads the .ROBLOSECURITY cookie from the ROBLOSECURITY environment variable.\n";
 }
 
 static rbxl::Result<rbxl::Dom> loadAny(const std::string& path) {
@@ -734,6 +741,14 @@ int main(int argc, char* argv[]) {
     if (cmd == "dump")           return cmdDump(args);
     if (cmd == "export-terrain") return cmdExportTerrain(args);
     if (cmd == "export-obj")     return cmdExportObj(args);
+    if (cmd == "download-unions") {
+#ifdef RBXL_CLI_HAS_CURL
+        return cmdDownloadUnions(args);
+#else
+        std::cerr << "error: rbxl was built without libcurl, so download-unions is unavailable\n";
+        return 1;
+#endif
+    }
 
     if (cmd == "--help" || cmd == "-h" || cmd == "help") { usage(); return 0; }
 
