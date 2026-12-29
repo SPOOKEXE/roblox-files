@@ -5,7 +5,7 @@ namespace rbxl {
 std::string Error::toString() const {
     static const char* kNames[] = {"None", "Io", "BadMagic", "BadVersion", "Truncated",
                                    "Malformed", "UnsupportedType", "Compression",
-                                   "XmlParse", "InvalidArgument"};
+                                   "XmlParse", "InvalidArgument", "Stopped"};
     std::string out = kNames[static_cast<int>(code)];
     out += ": ";
     out += message;

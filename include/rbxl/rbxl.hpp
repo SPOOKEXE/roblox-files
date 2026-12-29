@@ -9,6 +9,7 @@
 #include <rbxl/types.hpp>
 #include <rbxl/variant.hpp>
 #include <rbxl/dom.hpp>
+#include <rbxl/columndom.hpp>
 #include <rbxl/compression.hpp>
 #include <rbxl/version.hpp>
 #include <rbxl/reflection.hpp>

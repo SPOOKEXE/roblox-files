@@ -4,6 +4,31 @@
 
 C++ library for dealing with Roblox files (rbxl, rbxm, rbxlx, rbxmx).
 
+## Loading large places
+
+`rbxl::loadBuffer(data, size, options)` takes a `rbxl::LoadOptions`:
+
+- `parallelFor`: a loop over your own threads. The binary codec decompresses
+  and decodes on it, in bounded batches. The library starts no threads itself.
+- `progress`: told how far the load is, on the calling thread. Returning
+  `false` stops the load with `ErrorCode::Stopped`. Parsing an XML document's
+  markup is one step that it cannot interrupt.
+
+Neither changes the result or the error a broken file gives.
+
+`rbxl::loadBufferColumns` gives a `rbxl::ColumnDom`, which keeps binary property
+values packed until `takeProperties(id, row)` asks for one instance's. Use it
+to convert a place to your own form: a `Dom` spends `sizeof(Variant)` on every
+value, gigabytes for a place with tens of millions.
+
+```cpp
+auto file = rbxl::loadBufferColumns(bytes.data(), bytes.size(), options);
+std::vector<std::pair<rbxl::NameId, rbxl::Variant>> row;
+for (rbxl::InstanceId id = 0; id < file.value().dom().instanceCount(); ++id) {
+    file.value().takeProperties(id, row);   // each instance once
+}
+```
+
 ## Downloading meshes and textures
 
 A place keeps only asset ids for the meshes its parts draw. `rbxl

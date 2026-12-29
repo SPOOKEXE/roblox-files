@@ -19,6 +19,7 @@ enum class ErrorCode {
     Compression,        // LZ4 or Zstd failure
     XmlParse,           // pugixml reported a parse error
     InvalidArgument,    // caller error, e.g. unknown target format
+    Stopped,            // LoadOptions::progress asked to stop
 };
 
 struct Error {

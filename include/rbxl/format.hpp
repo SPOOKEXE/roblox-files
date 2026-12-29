@@ -1,10 +1,12 @@
 #pragma once
 #include <rbxl/result.hpp>
 #include <rbxl/dom.hpp>
+#include <rbxl/columndom.hpp>
 #include <rbxl/compression.hpp>
 #include <rbxl/reflection.hpp>
 #include <cstdint>
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -50,8 +52,30 @@ struct Diagnostics {
     std::vector<std::string> warnings;
 };
 
+// How a load may use the caller's threads and be watched. Neither changes what
+// is loaded or which error a bad file gives.
+struct LoadOptions {
+    // Runs `body(begin, end)` over ranges that cover [0, count) exactly once,
+    // on any threads, and returns when all have finished. One index is worth
+    // handing over on its own. Empty means everything runs on the calling
+    // thread. The XML codec is serial and does not use it.
+    using ParallelFor = std::function<void(
+        std::size_t count, const std::function<void(std::size_t begin, std::size_t end)>& body)>;
+    ParallelFor parallelFor;
+
+    // Told how far the load is, 0 to 1 and never backwards, on the calling
+    // thread only. Called often, so it should return quickly. Returning false
+    // stops the load, which then fails with ErrorCode::Stopped.
+    std::function<bool(float fraction)> progress;
+};
+
 // Sniffs `data` and decodes it with the matching codec.
-Result<Dom> loadBuffer(const uint8_t* data, std::size_t size);
+Result<Dom> loadBuffer(const uint8_t* data, std::size_t size, const LoadOptions& options = {});
+
+// Like loadBuffer, for a caller that converts each instance to its own form:
+// see ColumnDom. For XML every property is in the Dom from the start.
+Result<ColumnDom> loadBufferColumns(const uint8_t* data, std::size_t size,
+                                    const LoadOptions& options = {});
 
 // Reads the whole file into memory and calls loadBuffer. A file that cannot
 // be opened or read is ErrorCode::Io; one that opens but sniffs as neither

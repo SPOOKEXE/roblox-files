@@ -1,6 +1,7 @@
 #pragma once
 #include <rbxl/result.hpp>
 #include <rbxl/dom.hpp>
+#include <rbxl/format.hpp>
 #include <rbxl/variant.hpp>
 #include <cstddef>
 #include <string_view>
@@ -13,7 +14,7 @@
 namespace rbxl {
 namespace xml {
 
-Result<Dom> decode(const char* data, size_t size);
+Result<Dom> decode(const char* data, size_t size, const LoadOptions& options = {});
 
 // The element-name to VariantType table decode.cpp uses to dispatch every
 // property except Content/ContentId (which it disambiguates structurally

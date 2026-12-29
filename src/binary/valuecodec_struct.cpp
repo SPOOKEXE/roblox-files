@@ -157,11 +157,11 @@ Status requireCountFits(const Cursor& c, size_t count, size_t minBytesPerElement
 
 // --- UDim (0x06): Scale array, then Offset array ----------------------------
 
-Result<std::vector<Variant>> decodeUDim(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<UDim>> decodeUDim(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
     RBXL_TRY(scales, readFloat32Array(c, count));
     RBXL_TRY(offsets, readInt32Array(c, count));
-    std::vector<Variant> out;
+    std::vector<UDim> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) out.push_back(UDim{scales[i], offsets[i]});
     return out;
@@ -183,13 +183,13 @@ Status encodeUDim(const std::vector<Variant>& values, std::vector<uint8_t>& out)
 
 // --- UDim2 (0x07): X.Scale, Y.Scale, X.Offset, Y.Offset ---------------------
 
-Result<std::vector<Variant>> decodeUDim2(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<UDim2>> decodeUDim2(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
     RBXL_TRY(xScale, readFloat32Array(c, count));
     RBXL_TRY(yScale, readFloat32Array(c, count));
     RBXL_TRY(xOffset, readInt32Array(c, count));
     RBXL_TRY(yOffset, readInt32Array(c, count));
-    std::vector<Variant> out;
+    std::vector<UDim2> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         out.push_back(UDim2{UDim{xScale[i], xOffset[i]}, UDim{yScale[i], yOffset[i]}});
@@ -215,9 +215,9 @@ Status encodeUDim2(const std::vector<Variant>& values, std::vector<uint8_t>& out
 
 // --- Ray (0x08): six plain little-endian floats, in sequence ---------------
 
-Result<std::vector<Variant>> decodeRay(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<Ray>> decodeRay(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
-    std::vector<Variant> out;
+    std::vector<Ray> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         RBXL_TRY(bytes, c.take(24));
@@ -251,12 +251,12 @@ Status encodeRay(const std::vector<Variant>& values, std::vector<uint8_t>& out) 
 
 // --- Color3 (0x0c): R, G, B component arrays --------------------------------
 
-Result<std::vector<Variant>> decodeColor3(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<Color3>> decodeColor3(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
     RBXL_TRY(r, readFloat32Array(c, count));
     RBXL_TRY(g, readFloat32Array(c, count));
     RBXL_TRY(b, readFloat32Array(c, count));
-    std::vector<Variant> out;
+    std::vector<Color3> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) out.push_back(Color3{r[i], g[i], b[i]});
     return out;
@@ -277,11 +277,11 @@ Status encodeColor3(const std::vector<Variant>& values, std::vector<uint8_t>& ou
 
 // --- Vector2 (0x0d): X, Y component arrays ----------------------------------
 
-Result<std::vector<Variant>> decodeVector2(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<Vector2>> decodeVector2(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
     RBXL_TRY(x, readFloat32Array(c, count));
     RBXL_TRY(y, readFloat32Array(c, count));
-    std::vector<Variant> out;
+    std::vector<Vector2> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) out.push_back(Vector2{x[i], y[i]});
     return out;
@@ -301,12 +301,12 @@ Status encodeVector2(const std::vector<Variant>& values, std::vector<uint8_t>& o
 
 // --- Vector3 (0x0e): X, Y, Z component arrays -------------------------------
 
-Result<std::vector<Variant>> decodeVector3(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<Vector3>> decodeVector3(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
     RBXL_TRY(x, readFloat32Array(c, count));
     RBXL_TRY(y, readFloat32Array(c, count));
     RBXL_TRY(z, readFloat32Array(c, count));
-    std::vector<Variant> out;
+    std::vector<Vector3> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) out.push_back(Vector3{x[i], y[i], z[i]});
     return out;
@@ -376,13 +376,9 @@ void encodeCFrameArray(const std::vector<CFrame>& frames, std::vector<uint8_t>& 
     writeFloat32Array(zs, out);
 }
 
-Result<std::vector<Variant>> decodeCFrame(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<CFrame>> decodeCFrame(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
-    RBXL_TRY(frames, decodeCFrameArray(c, count));
-    std::vector<Variant> out;
-    out.reserve(count);
-    for (const auto& f : frames) out.push_back(f);
-    return out;
+    return decodeCFrameArray(c, count);
 }
 
 Status encodeCFrame(const std::vector<Variant>& values, std::vector<uint8_t>& out) {
@@ -398,9 +394,9 @@ Status encodeCFrame(const std::vector<Variant>& values, std::vector<uint8_t>& ou
 
 // --- NumberSequence (0x15): u32 count + count keypoint triples, per value --
 
-Result<std::vector<Variant>> decodeNumberSequence(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<NumberSequence>> decodeNumberSequence(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
-    std::vector<Variant> out;
+    std::vector<NumberSequence> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         RBXL_TRY(lenBytes, c.take(4));
@@ -442,9 +438,9 @@ Status encodeNumberSequence(const std::vector<Variant>& values, std::vector<uint
 
 // --- ColorSequence (0x16): u32 count + count keypoint quintuples, per value
 
-Result<std::vector<Variant>> decodeColorSequence(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<ColorSequence>> decodeColorSequence(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
-    std::vector<Variant> out;
+    std::vector<ColorSequence> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         RBXL_TRY(lenBytes, c.take(4));
@@ -490,9 +486,9 @@ Status encodeColorSequence(const std::vector<Variant>& values, std::vector<uint8
 
 // --- NumberRange (0x17): two plain little-endian floats, in sequence -------
 
-Result<std::vector<Variant>> decodeNumberRange(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<NumberRange>> decodeNumberRange(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
-    std::vector<Variant> out;
+    std::vector<NumberRange> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         RBXL_TRY(bytes, c.take(8));
@@ -515,13 +511,13 @@ Status encodeNumberRange(const std::vector<Variant>& values, std::vector<uint8_t
 
 // --- Rect (0x18): Min.X, Min.Y, Max.X, Max.Y component arrays --------------
 
-Result<std::vector<Variant>> decodeRect(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<Rect>> decodeRect(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
     RBXL_TRY(minX, readFloat32Array(c, count));
     RBXL_TRY(minY, readFloat32Array(c, count));
     RBXL_TRY(maxX, readFloat32Array(c, count));
     RBXL_TRY(maxY, readFloat32Array(c, count));
-    std::vector<Variant> out;
+    std::vector<Rect> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         out.push_back(Rect{Vector2{minX[i], minY[i]}, Vector2{maxX[i], maxY[i]}});
@@ -547,10 +543,10 @@ Status encodeRect(const std::vector<Variant>& values, std::vector<uint8_t>& out)
 
 // --- PhysicalProperties (0x19): u8 bitfield + 0/5/6 plain floats, per value
 
-Result<std::vector<Variant>> decodePhysicalProperties(const uint8_t* data, size_t size,
+Result<std::vector<PhysicalProperties>> decodePhysicalProperties(const uint8_t* data, size_t size,
                                                         size_t count) {
     Cursor c(data, size);
-    std::vector<Variant> out;
+    std::vector<PhysicalProperties> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         RBXL_TRY(bits, c.take(1));
@@ -604,7 +600,7 @@ Status encodePhysicalProperties(const std::vector<Variant>& values, std::vector<
 
 // --- OptionalCFrame (0x1e): 0x10, CFrame array, 0x02, Bool array -----------
 
-Result<std::vector<Variant>> decodeOptionalCFrame(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<OptionalCFrame>> decodeOptionalCFrame(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
     RBXL_TRY(marker1, c.take(1));
     if (*marker1 != static_cast<uint8_t>(TypeId::CFrame)) {
@@ -618,7 +614,7 @@ Result<std::vector<Variant>> decodeOptionalCFrame(const uint8_t* data, size_t si
                           c.position());
     }
     RBXL_TRY(boolBytes, c.take(count));
-    std::vector<Variant> out;
+    std::vector<OptionalCFrame> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         OptionalCFrame v;
@@ -655,10 +651,10 @@ Status encodeOptionalCFrame(const std::vector<Variant>& values, std::vector<uint
 uint64_t rotr64(uint64_t v) { return (v >> 1) | (v << 63); }
 uint64_t rotl64(uint64_t v) { return (v << 1) | (v >> 63); }
 
-Result<std::vector<Variant>> decodeUniqueId(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<UniqueId>> decodeUniqueId(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
     RBXL_TRY(flat, readInterleaved(c, count, 16));
-    std::vector<Variant> out;
+    std::vector<UniqueId> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         const uint8_t* rec = flat.data() + i * 16;
@@ -687,9 +683,9 @@ Status encodeUniqueId(const std::vector<Variant>& values, std::vector<uint8_t>& 
 
 // --- Font (0x20): family String, LE u16 weight, u8 style, cachedFaceId -----
 
-Result<std::vector<Variant>> decodeFont(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<Font>> decodeFont(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
-    std::vector<Variant> out;
+    std::vector<Font> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         RBXL_TRY(familyLenBytes, c.take(4));
@@ -739,7 +735,7 @@ Status encodeFont(const std::vector<Variant>& values, std::vector<uint8_t>& out)
 // `readReferentDeltaArray`/`writeReferentDeltaArray` in valuecodec.hpp
 // (shared with plain Referent, TypeId::Referent, in valuecodec_scalar.cpp).
 
-Result<std::vector<Variant>> decodeContent(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<Content>> decodeContent(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
     RBXL_TRY(sourceTypes, readInt32Array(c, count));
 
@@ -770,7 +766,7 @@ Result<std::vector<Variant>> decodeContent(const uint8_t* data, size_t size, siz
     RBXL_TRY(discardedExternal, readReferentDeltaArray(c, externalCount));
     (void)discardedExternal;
 
-    std::vector<Variant> out;
+    std::vector<Content> out;
     out.reserve(count);
     size_t uriIndex = 0, objectIndex = 0;
     for (size_t i = 0; i < count; ++i) {
@@ -851,25 +847,24 @@ Status encodeContent(const std::vector<Variant>& values, std::vector<uint8_t>& o
 
 namespace detail {
 
-Result<std::vector<Variant>> decodeStructValueArray(TypeId type, const uint8_t* data, size_t size,
-                                                      size_t count, const CodecContext&) {
+Result<Column> decodeStructColumn(TypeId type, const uint8_t* data, size_t size, size_t count) {
     switch (type) {
-        case TypeId::UDim: return decodeUDim(data, size, count);
-        case TypeId::UDim2: return decodeUDim2(data, size, count);
-        case TypeId::Ray: return decodeRay(data, size, count);
-        case TypeId::Color3: return decodeColor3(data, size, count);
-        case TypeId::Vector2: return decodeVector2(data, size, count);
-        case TypeId::Vector3: return decodeVector3(data, size, count);
-        case TypeId::CFrame: return decodeCFrame(data, size, count);
-        case TypeId::NumberSequence: return decodeNumberSequence(data, size, count);
-        case TypeId::ColorSequence: return decodeColorSequence(data, size, count);
-        case TypeId::NumberRange: return decodeNumberRange(data, size, count);
-        case TypeId::Rect: return decodeRect(data, size, count);
-        case TypeId::PhysicalProperties: return decodePhysicalProperties(data, size, count);
-        case TypeId::OptionalCFrame: return decodeOptionalCFrame(data, size, count);
-        case TypeId::UniqueId: return decodeUniqueId(data, size, count);
-        case TypeId::Font: return decodeFont(data, size, count);
-        case TypeId::Content: return decodeContent(data, size, count);
+        case TypeId::UDim: return toColumn(decodeUDim(data, size, count));
+        case TypeId::UDim2: return toColumn(decodeUDim2(data, size, count));
+        case TypeId::Ray: return toColumn(decodeRay(data, size, count));
+        case TypeId::Color3: return toColumn(decodeColor3(data, size, count));
+        case TypeId::Vector2: return toColumn(decodeVector2(data, size, count));
+        case TypeId::Vector3: return toColumn(decodeVector3(data, size, count));
+        case TypeId::CFrame: return toColumn(decodeCFrame(data, size, count));
+        case TypeId::NumberSequence: return toColumn(decodeNumberSequence(data, size, count));
+        case TypeId::ColorSequence: return toColumn(decodeColorSequence(data, size, count));
+        case TypeId::NumberRange: return toColumn(decodeNumberRange(data, size, count));
+        case TypeId::Rect: return toColumn(decodeRect(data, size, count));
+        case TypeId::PhysicalProperties: return toColumn(decodePhysicalProperties(data, size, count));
+        case TypeId::OptionalCFrame: return toColumn(decodeOptionalCFrame(data, size, count));
+        case TypeId::UniqueId: return toColumn(decodeUniqueId(data, size, count));
+        case TypeId::Font: return toColumn(decodeFont(data, size, count));
+        case TypeId::Content: return toColumn(decodeContent(data, size, count));
         default:
             return makeError(ErrorCode::UnsupportedType,
                               "value array type not implemented by the struct codec");

@@ -99,12 +99,22 @@ Result<Format> formatFromExtension(const std::string& path) {
     return makeError(ErrorCode::InvalidArgument, "unrecognised extension in path: " + path);
 }
 
-Result<Dom> loadBuffer(const uint8_t* data, std::size_t size) {
+Result<Dom> loadBuffer(const uint8_t* data, std::size_t size, const LoadOptions& options) {
     RBXL_TRY(format, detectFormat(data, size));
     if (format == Format::Binary) {
-        return binary::decode(data, size);
+        return binary::decode(data, size, options);
     }
-    return xml::decode(reinterpret_cast<const char*>(data), size);
+    return xml::decode(reinterpret_cast<const char*>(data), size, options);
+}
+
+Result<ColumnDom> loadBufferColumns(const uint8_t* data, std::size_t size,
+                                    const LoadOptions& options) {
+    RBXL_TRY(format, detectFormat(data, size));
+    if (format == Format::Binary) {
+        return binary::decodeColumns(data, size, options);
+    }
+    RBXL_TRY(dom, xml::decode(reinterpret_cast<const char*>(data), size, options));
+    return ColumnDom(std::move(dom));
 }
 
 Result<Dom> loadFile(const std::string& path) {

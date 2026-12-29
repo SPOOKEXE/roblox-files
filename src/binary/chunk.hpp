@@ -41,6 +41,28 @@ Result<FileHeader> readFileHeader(const uint8_t* data, size_t size);
 // Appends a 32-byte file header for `header` to `out`.
 void writeFileHeader(std::vector<uint8_t>& out, const FileHeader& header);
 
+// Where one chunk lies in the file and how large it says it is, before its
+// body is read.
+struct ChunkFrame {
+    char name[4] = {0, 0, 0, 0};
+    uint32_t compressedLength = 0;     // 0: the body is stored raw
+    uint32_t uncompressedLength = 0;
+    size_t bodyOffset = 0;
+
+    size_t bodyLength() const {
+        return compressedLength == 0 ? uncompressedLength : compressedLength;
+    }
+    size_t end() const { return bodyOffset + bodyLength(); }
+};
+
+// Reads the chunk header at `cursor` and checks its lengths against the file
+// and kMaxChunkSize. Allocates nothing.
+Result<ChunkFrame> readChunkFrame(const uint8_t* data, size_t size, size_t cursor);
+
+// Returns the decompressed payload of a frame readChunkFrame accepted for the
+// same `data`. Frames are independent, so threads may read them side by side.
+Result<std::vector<uint8_t>> readChunkBody(const uint8_t* data, const ChunkFrame& frame);
+
 // Reads one chunk starting at `cursor`, advancing it past the chunk on
 // success. Decompresses the body according to the sniffing rule: a
 // compressed length of 0 means the payload is stored raw; otherwise the

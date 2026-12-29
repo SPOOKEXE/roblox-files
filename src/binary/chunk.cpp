@@ -2,6 +2,7 @@
 
 #include <cstring>
 #include <limits>
+#include <utility>
 
 #include <lz4.h>
 #include <zstd.h>
@@ -63,56 +64,70 @@ void writeFileHeader(std::vector<uint8_t>& out, const FileHeader& header) {
     // Bytes 24..31 (reserved) are already zero from the resize above.
 }
 
-Result<Chunk> readChunk(const uint8_t* data, size_t size, size_t& cursor) {
+Result<ChunkFrame> readChunkFrame(const uint8_t* data, size_t size, size_t cursor) {
     if (cursor > size || size - cursor < kChunkHeaderSize) {
         return makeError(ErrorCode::Truncated, "chunk header shorter than 16 bytes", cursor);
     }
     const uint8_t* headerPtr = data + cursor;
-    const uint32_t compressedLength = bit::readU32LE(headerPtr + 4);
-    const uint32_t uncompressedLength = bit::readU32LE(headerPtr + 8);
+
+    ChunkFrame frame;
+    std::memcpy(frame.name, headerPtr, 4);
+    frame.compressedLength = bit::readU32LE(headerPtr + 4);
+    frame.uncompressedLength = bit::readU32LE(headerPtr + 8);
 
     // Checked before any allocation sized by this field: a corrupt file
     // cannot force a giant buffer.
-    if (uncompressedLength > kMaxChunkSize) {
+    if (frame.uncompressedLength > kMaxChunkSize) {
         return makeError(ErrorCode::Malformed, "chunk uncompressed length exceeds cap", cursor + 8);
     }
 
-    const size_t bodyOffset = cursor + kChunkHeaderSize;
-    const size_t bodyLength = compressedLength == 0 ? uncompressedLength : compressedLength;
-    if (bodyLength > size - bodyOffset) {
-        return makeError(ErrorCode::Truncated, "chunk body runs past end of buffer", bodyOffset);
+    frame.bodyOffset = cursor + kChunkHeaderSize;
+    if (frame.bodyLength() > size - frame.bodyOffset) {
+        return makeError(ErrorCode::Truncated, "chunk body runs past end of buffer", frame.bodyOffset);
     }
-    const uint8_t* body = data + bodyOffset;
+    return frame;
+}
 
-    Chunk chunk;
-    std::memcpy(chunk.name, headerPtr, 4);
-
+Result<std::vector<uint8_t>> readChunkBody(const uint8_t* data, const ChunkFrame& frame) {
+    const uint8_t* body = data + frame.bodyOffset;
+    const uint32_t compressedLength = frame.compressedLength;
+    const uint32_t uncompressedLength = frame.uncompressedLength;
     if (compressedLength == 0) {
         // Stored raw: never sniffed, the declared length is the whole story.
-        chunk.data.assign(body, body + uncompressedLength);
-    } else {
-        chunk.data.resize(uncompressedLength);
-        if (looksLikeZstd(body, compressedLength)) {
-            const size_t written = ZSTD_decompress(chunk.data.data(), uncompressedLength, body, compressedLength);
-            if (ZSTD_isError(written) || written != uncompressedLength) {
-                return makeError(ErrorCode::Compression, "zstd decompression did not produce the declared length", bodyOffset);
-            }
-        } else {
-            if (compressedLength > static_cast<uint32_t>(std::numeric_limits<int>::max()) ||
-                uncompressedLength > static_cast<uint32_t>(std::numeric_limits<int>::max())) {
-                return makeError(ErrorCode::Compression, "lz4 chunk exceeds int range", bodyOffset);
-            }
-            const int written = LZ4_decompress_safe(reinterpret_cast<const char*>(body),
-                                                      reinterpret_cast<char*>(chunk.data.data()),
-                                                      static_cast<int>(compressedLength),
-                                                      static_cast<int>(uncompressedLength));
-            if (written < 0 || static_cast<uint32_t>(written) != uncompressedLength) {
-                return makeError(ErrorCode::Compression, "lz4 decompression did not produce the declared length", bodyOffset);
-            }
-        }
+        return std::vector<uint8_t>(body, body + uncompressedLength);
     }
 
-    cursor = bodyOffset + bodyLength;
+    std::vector<uint8_t> out(uncompressedLength);
+    if (looksLikeZstd(body, compressedLength)) {
+        const size_t written = ZSTD_decompress(out.data(), uncompressedLength, body, compressedLength);
+        if (ZSTD_isError(written) || written != uncompressedLength) {
+            return makeError(ErrorCode::Compression, "zstd decompression did not produce the declared length", frame.bodyOffset);
+        }
+    } else {
+        if (compressedLength > static_cast<uint32_t>(std::numeric_limits<int>::max()) ||
+            uncompressedLength > static_cast<uint32_t>(std::numeric_limits<int>::max())) {
+            return makeError(ErrorCode::Compression, "lz4 chunk exceeds int range", frame.bodyOffset);
+        }
+        // LZ4 computes with the output address even when nothing is written.
+        char nothing = 0;
+        char* target = out.empty() ? &nothing : reinterpret_cast<char*>(out.data());
+        const int written = LZ4_decompress_safe(reinterpret_cast<const char*>(body), target,
+                                                  static_cast<int>(compressedLength),
+                                                  static_cast<int>(uncompressedLength));
+        if (written < 0 || static_cast<uint32_t>(written) != uncompressedLength) {
+            return makeError(ErrorCode::Compression, "lz4 decompression did not produce the declared length", frame.bodyOffset);
+        }
+    }
+    return out;
+}
+
+Result<Chunk> readChunk(const uint8_t* data, size_t size, size_t& cursor) {
+    RBXL_TRY(frame, readChunkFrame(data, size, cursor));
+    RBXL_TRY(body, readChunkBody(data, frame));
+    Chunk chunk;
+    std::memcpy(chunk.name, frame.name, 4);
+    chunk.data = std::move(body);
+    cursor = frame.end();
     return chunk;
 }
 

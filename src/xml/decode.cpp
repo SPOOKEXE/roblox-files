@@ -1,5 +1,6 @@
 #include "xml/decode.hpp"
 #include "xml/base64.hpp"
+#include "progress.hpp"
 #include <rbxl/bitutil.hpp>
 
 #include <pugixml.hpp>
@@ -481,7 +482,8 @@ void collectItems(const pugi::xml_node& itemNode, InstanceId parent, Dom& dom,
 
 }  // namespace
 
-Result<Dom> decode(const char* data, size_t size) {
+Result<Dom> decode(const char* data, size_t size, const LoadOptions& loadOptions) {
+    LoadControl control(loadOptions);
     // pugixml's load_buffer_inplace_own parses without an extra internal
     // copy, but it must own its buffer to do so; this malloc'd copy (freed
     // by pugixml, which uses malloc/free as its default allocator) is the
@@ -536,7 +538,12 @@ Result<Dom> decode(const char* data, size_t size) {
         // `External` is legacy and ignorable; anything else is skipped.
     }
 
-    for (auto& [id, itemNode] : items) {
+    control.setRange(0.5f, 1.0f);
+    for (size_t i = 0; i < items.size(); ++i) {
+        if (i % 256 == 0 && !control.step(static_cast<double>(i) / static_cast<double>(items.size()))) {
+            return LoadControl::stoppedError();
+        }
+        const auto& [id, itemNode] = items[i];
         pugi::xml_node props = itemNode.child("Properties");
         if (!props) continue;
         for (pugi::xml_node prop = props.first_child(); prop; prop = prop.next_sibling()) {

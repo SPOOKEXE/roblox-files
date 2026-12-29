@@ -104,15 +104,16 @@ private:
     // O(1) removal from roots_ (see setParent): every instance starts life
     // as a root, so a decoder reparenting an entire file's worth of
     // instances would otherwise pay the vector's O(size) find-and-erase once
-    // per instance, which is quadratic in instance count. rootIndex_ maps a
-    // root's InstanceId to its slot in roots_ so removal can swap-with-last
+    // per instance, which is quadratic in instance count. rootIndex_ holds,
+    // for every InstanceId, its slot in roots_ or kNotRoot, so removal can swap-with-last
     // and pop instead of shifting; this means roots_ does not preserve
     // insertion order after a removal, only membership.
     void removeRoot(InstanceId id);
 
     std::vector<Instance> instances_;
     std::vector<InstanceId> roots_;
-    std::unordered_map<InstanceId, std::size_t> rootIndex_;
+    static constexpr uint32_t kNotRoot = static_cast<uint32_t>(-1);
+    std::vector<uint32_t> rootIndex_;
     StringPool names_;
     std::vector<std::pair<std::string, std::string>> metadata_;
     std::vector<RawChunk> unknownChunks_;

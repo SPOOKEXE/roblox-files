@@ -48,19 +48,19 @@ bool isDefinedTypeId(uint8_t id) {
 
 // --- String / Bytecode: u32 LE length prefix + bytes, in sequence ---------
 
-Result<std::vector<Variant>> decodeStringLike(const uint8_t* data, size_t size, size_t count,
-                                               bool asBytecode) {
+template <typename T>   // std::string or Bytecode
+Result<std::vector<T>> decodeStringLike(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
-    std::vector<Variant> out;
+    std::vector<T> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         RBXL_TRY(lenBytes, c.take(4));
         const uint32_t length = bit::readU32LE(lenBytes);
         RBXL_TRY(bytes, c.take(length));
-        if (asBytecode) {
+        if constexpr (std::is_same_v<T, Bytecode>) {
             out.push_back(Bytecode{std::vector<uint8_t>(bytes, bytes + length)});
         } else {
-            out.push_back(std::string(reinterpret_cast<const char*>(bytes), length));
+            out.emplace_back(reinterpret_cast<const char*>(bytes), length);
         }
     }
     return out;
@@ -94,9 +94,9 @@ Status encodeStringLike(const std::vector<Variant>& values, std::vector<uint8_t>
 
 // --- Bool: one byte per value ----------------------------------------------
 
-Result<std::vector<Variant>> decodeBool(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<bool>> decodeBool(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
-    std::vector<Variant> out;
+    std::vector<bool> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         RBXL_TRY(b, c.take(1));
@@ -116,10 +116,10 @@ Status encodeBool(const std::vector<Variant>& values, std::vector<uint8_t>& out)
 
 // --- Int32: zigzag, big-endian, interleaved width 4 ------------------------
 
-Result<std::vector<Variant>> decodeInt32(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<int32_t>> decodeInt32(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
     RBXL_TRY(flat, readInterleaved(c, count, 4));
-    std::vector<Variant> out;
+    std::vector<int32_t> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         out.push_back(bit::zigzagDecode32(bit::readU32BE(flat.data() + i * 4)));
@@ -140,10 +140,10 @@ Status encodeInt32(const std::vector<Variant>& values, std::vector<uint8_t>& out
 
 // --- Float32: Roblox float layout, big-endian, interleaved width 4 --------
 
-Result<std::vector<Variant>> decodeFloat32(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<float>> decodeFloat32(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
     RBXL_TRY(flat, readInterleaved(c, count, 4));
-    std::vector<Variant> out;
+    std::vector<float> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         out.push_back(bit::decodeRobloxFloat(bit::readU32BE(flat.data() + i * 4)));
@@ -164,9 +164,9 @@ Status encodeFloat32(const std::vector<Variant>& values, std::vector<uint8_t>& o
 
 // --- Float64: plain little-endian IEEE doubles, in sequence ---------------
 
-Result<std::vector<Variant>> decodeFloat64(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<double>> decodeFloat64(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
-    std::vector<Variant> out;
+    std::vector<double> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         RBXL_TRY(bytes, c.take(8));
@@ -188,9 +188,9 @@ Status encodeFloat64(const std::vector<Variant>& values, std::vector<uint8_t>& o
 
 // --- Faces / Axes: one byte bitfield per value, in sequence ----------------
 
-Result<std::vector<Variant>> decodeFaces(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<Faces>> decodeFaces(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
-    std::vector<Variant> out;
+    std::vector<Faces> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         RBXL_TRY(b, c.take(1));
@@ -208,9 +208,9 @@ Status encodeFaces(const std::vector<Variant>& values, std::vector<uint8_t>& out
     return Status();
 }
 
-Result<std::vector<Variant>> decodeAxes(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<Axes>> decodeAxes(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
-    std::vector<Variant> out;
+    std::vector<Axes> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         RBXL_TRY(b, c.take(1));
@@ -230,10 +230,10 @@ Status encodeAxes(const std::vector<Variant>& values, std::vector<uint8_t>& out)
 
 // --- BrickColor / Enum: untransformed big-endian u32, interleaved width 4 --
 
-Result<std::vector<Variant>> decodeBrickColor(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<BrickColor>> decodeBrickColor(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
     RBXL_TRY(flat, readInterleaved(c, count, 4));
-    std::vector<Variant> out;
+    std::vector<BrickColor> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         out.push_back(BrickColor{bit::readU32BE(flat.data() + i * 4)});
@@ -252,10 +252,10 @@ Status encodeBrickColor(const std::vector<Variant>& values, std::vector<uint8_t>
     return Status();
 }
 
-Result<std::vector<Variant>> decodeEnum(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<EnumValue>> decodeEnum(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
     RBXL_TRY(flat, readInterleaved(c, count, 4));
-    std::vector<Variant> out;
+    std::vector<EnumValue> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         out.push_back(EnumValue{bit::readU32BE(flat.data() + i * 4)});
@@ -276,10 +276,10 @@ Status encodeEnum(const std::vector<Variant>& values, std::vector<uint8_t>& out)
 
 // --- Referent: Int32 encoding, interleaved, then accumulated; -1 is null --
 
-Result<std::vector<Variant>> decodeReferent(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<Ref>> decodeReferent(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
     RBXL_TRY(raw, readReferentDeltaArray(c, count));
-    std::vector<Variant> out;
+    std::vector<Ref> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         const int32_t signedValue = static_cast<int32_t>(raw[i]);
@@ -305,9 +305,9 @@ Status encodeReferent(const std::vector<Variant>& values, std::vector<uint8_t>& 
 
 // --- Vector3int16: three little-endian i16, in sequence --------------------
 
-Result<std::vector<Variant>> decodeVector3int16(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<Vector3int16>> decodeVector3int16(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
-    std::vector<Variant> out;
+    std::vector<Vector3int16> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         RBXL_TRY(bytes, c.take(6));
@@ -335,12 +335,12 @@ Status encodeVector3int16(const std::vector<Variant>& values, std::vector<uint8_
 
 // --- Color3uint8: three separate byte arrays, R then G then B --------------
 
-Result<std::vector<Variant>> decodeColor3uint8(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<Color3uint8>> decodeColor3uint8(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
     RBXL_TRY(r, c.take(count));
     RBXL_TRY(g, c.take(count));
     RBXL_TRY(b, c.take(count));
-    std::vector<Variant> out;
+    std::vector<Color3uint8> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         out.push_back(Color3uint8{r[i], g[i], b[i]});
@@ -363,10 +363,10 @@ Status encodeColor3uint8(const std::vector<Variant>& values, std::vector<uint8_t
 
 // --- Int64 / SecurityCapabilities: zigzag 64-bit, big-endian, width 8 -----
 
-Result<std::vector<Variant>> decodeInt64(const uint8_t* data, size_t size, size_t count) {
+Result<std::vector<int64_t>> decodeInt64(const uint8_t* data, size_t size, size_t count) {
     Cursor c(data, size);
     RBXL_TRY(flat, readInterleaved(c, count, 8));
-    std::vector<Variant> out;
+    std::vector<int64_t> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         out.push_back(bit::zigzagDecode64(bit::readU64BE(flat.data() + i * 8)));
@@ -385,11 +385,11 @@ Status encodeInt64(const std::vector<Variant>& values, std::vector<uint8_t>& out
     return Status();
 }
 
-Result<std::vector<Variant>> decodeSecurityCapabilities(const uint8_t* data, size_t size,
+Result<std::vector<SecurityCapabilities>> decodeSecurityCapabilities(const uint8_t* data, size_t size,
                                                           size_t count) {
     Cursor c(data, size);
     RBXL_TRY(flat, readInterleaved(c, count, 8));
-    std::vector<Variant> out;
+    std::vector<SecurityCapabilities> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         const int64_t signedValue = bit::zigzagDecode64(bit::readU64BE(flat.data() + i * 8));
@@ -412,18 +412,18 @@ Status encodeSecurityCapabilities(const std::vector<Variant>& values, std::vecto
 
 // --- SharedString: big-endian u32 index into the SSTR table, width 4 ------
 
-Result<std::vector<Variant>> decodeSharedString(const uint8_t* data, size_t size, size_t count,
+Result<std::vector<SharedStringIndex>> decodeSharedString(const uint8_t* data, size_t size, size_t count,
                                                  const CodecContext& ctx) {
     Cursor c(data, size);
     RBXL_TRY(flat, readInterleaved(c, count, 4));
-    std::vector<Variant> out;
+    std::vector<SharedStringIndex> out;
     out.reserve(count);
     for (size_t i = 0; i < count; ++i) {
         const uint32_t index = bit::readU32BE(flat.data() + i * 4);
         if (!ctx.sharedStrings || index >= ctx.sharedStrings->size()) {
             return makeError(ErrorCode::Malformed, "shared string index out of range", i * 4);
         }
-        out.push_back((*ctx.sharedStrings)[index]);
+        out.push_back(SharedStringIndex{index});
     }
     return out;
 }
@@ -455,28 +455,60 @@ Status encodeSharedString(const std::vector<Variant>& values, std::vector<uint8_
 
 }  // namespace
 
+Result<Column> decodeColumn(TypeId type, const uint8_t* data, size_t size, size_t count,
+                            const CodecContext& ctx) {
+    switch (type) {
+        case TypeId::String: return toColumn(decodeStringLike<std::string>(data, size, count));
+        case TypeId::Bool: return toColumn(decodeBool(data, size, count));
+        case TypeId::Int32: return toColumn(decodeInt32(data, size, count));
+        case TypeId::Float32: return toColumn(decodeFloat32(data, size, count));
+        case TypeId::Float64: return toColumn(decodeFloat64(data, size, count));
+        case TypeId::Faces: return toColumn(decodeFaces(data, size, count));
+        case TypeId::Axes: return toColumn(decodeAxes(data, size, count));
+        case TypeId::BrickColor: return toColumn(decodeBrickColor(data, size, count));
+        case TypeId::Enum: return toColumn(decodeEnum(data, size, count));
+        case TypeId::Referent: return toColumn(decodeReferent(data, size, count));
+        case TypeId::Vector3int16: return toColumn(decodeVector3int16(data, size, count));
+        case TypeId::Color3uint8: return toColumn(decodeColor3uint8(data, size, count));
+        case TypeId::Int64: return toColumn(decodeInt64(data, size, count));
+        case TypeId::SharedString: return toColumn(decodeSharedString(data, size, count, ctx));
+        case TypeId::Bytecode: return toColumn(decodeStringLike<Bytecode>(data, size, count));
+        case TypeId::SecurityCapabilities:
+            return toColumn(decodeSecurityCapabilities(data, size, count));
+        default:
+            return detail::decodeStructColumn(type, data, size, count);
+    }
+}
+
+size_t columnSize(const Column& column) {
+    return std::visit([](const auto& values) { return values.size(); }, column);
+}
+
+void takeValue(Column& column, size_t index, const std::vector<SharedString>& sharedStrings,
+               Variant& out) {
+    std::visit(
+        [&](auto& values) {
+            using T = typename std::decay_t<decltype(values)>::value_type;
+            if constexpr (std::is_same_v<T, SharedStringIndex>) {
+                out.emplace<SharedString>(sharedStrings[values[index].index]);
+            } else if constexpr (std::is_same_v<T, bool>) {
+                out.emplace<bool>(static_cast<bool>(values[index]));
+            } else {
+                out.emplace<T>(std::move(values[index]));
+            }
+        },
+        column);
+}
+
 Result<std::vector<Variant>> decodeValueArray(TypeId type, const uint8_t* data, size_t size,
                                                size_t count, const CodecContext& ctx) {
-    switch (type) {
-        case TypeId::String: return decodeStringLike(data, size, count, false);
-        case TypeId::Bool: return decodeBool(data, size, count);
-        case TypeId::Int32: return decodeInt32(data, size, count);
-        case TypeId::Float32: return decodeFloat32(data, size, count);
-        case TypeId::Float64: return decodeFloat64(data, size, count);
-        case TypeId::Faces: return decodeFaces(data, size, count);
-        case TypeId::Axes: return decodeAxes(data, size, count);
-        case TypeId::BrickColor: return decodeBrickColor(data, size, count);
-        case TypeId::Enum: return decodeEnum(data, size, count);
-        case TypeId::Referent: return decodeReferent(data, size, count);
-        case TypeId::Vector3int16: return decodeVector3int16(data, size, count);
-        case TypeId::Color3uint8: return decodeColor3uint8(data, size, count);
-        case TypeId::Int64: return decodeInt64(data, size, count);
-        case TypeId::SharedString: return decodeSharedString(data, size, count, ctx);
-        case TypeId::Bytecode: return decodeStringLike(data, size, count, true);
-        case TypeId::SecurityCapabilities: return decodeSecurityCapabilities(data, size, count);
-        default:
-            return detail::decodeStructValueArray(type, data, size, count, ctx);
+    RBXL_TRY(column, decodeColumn(type, data, size, count, ctx));
+    static const std::vector<SharedString> kNoSharedStrings;
+    std::vector<Variant> out(columnSize(column));
+    for (size_t i = 0; i < out.size(); ++i) {
+        takeValue(column, i, ctx.sharedStrings ? *ctx.sharedStrings : kNoSharedStrings, out[i]);
     }
+    return out;
 }
 
 Status encodeValueArray(TypeId type, const std::vector<Variant>& values,

@@ -34,7 +34,7 @@ InstanceId Dom::create(std::string className) {
     InstanceId id = static_cast<InstanceId>(instances_.size());
     Instance& inst = instances_.emplace_back();
     inst.className = std::move(className);
-    rootIndex_.emplace(id, roots_.size());
+    rootIndex_.push_back(static_cast<uint32_t>(roots_.size()));
     roots_.push_back(id);
     return id;
 }
@@ -48,18 +48,17 @@ const Instance& Dom::at(InstanceId id) const {
 }
 
 void Dom::removeRoot(InstanceId id) {
-    auto it = rootIndex_.find(id);
-    if (it == rootIndex_.end()) {
+    const uint32_t slot = rootIndex_[id];
+    if (slot == kNotRoot) {
         return;
     }
-    const std::size_t slot = it->second;
     const std::size_t last = roots_.size() - 1;
     if (slot != last) {
         roots_[slot] = roots_[last];
         rootIndex_[roots_[slot]] = slot;
     }
     roots_.pop_back();
-    rootIndex_.erase(it);
+    rootIndex_[id] = kNotRoot;
 }
 
 void Dom::setParent(InstanceId child, InstanceId parent) {
@@ -76,7 +75,7 @@ void Dom::setParent(InstanceId child, InstanceId parent) {
 
     instances_[child].parent = parent;
     if (parent == kNoInstance) {
-        rootIndex_[child] = roots_.size();
+        rootIndex_[child] = static_cast<uint32_t>(roots_.size());
         roots_.push_back(child);
     } else {
         instances_[parent].children.push_back(child);

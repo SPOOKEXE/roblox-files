@@ -15,10 +15,12 @@ add_executable(rbxl_tests
   test_xml_decode.cpp
   test_xml_encode.cpp
   test_api.cpp
+  test_load_options.cpp
   test_blob.cpp
   test_reflection.cpp
   test_assets.cpp)
-target_link_libraries(rbxl_tests PRIVATE rbxl rbxl_doctest rbxl_lz4 rbxl_zstd rbxl_pugixml)
+find_package(Threads REQUIRED)
+target_link_libraries(rbxl_tests PRIVATE rbxl rbxl_doctest rbxl_lz4 rbxl_zstd rbxl_pugixml Threads::Threads)
 target_include_directories(rbxl_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_compile_definitions(rbxl_tests PRIVATE RBXL_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/temp")
 add_test(NAME rbxl_tests COMMAND rbxl_tests)

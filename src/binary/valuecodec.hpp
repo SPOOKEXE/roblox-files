@@ -6,6 +6,9 @@
 #include <cstdint>
 #include <cstddef>
 #include <limits>
+#include <string>
+#include <utility>
+#include <variant>
 #include <vector>
 
 // Column-oriented property array codecs. A PROP chunk holds one property for
@@ -156,6 +159,45 @@ inline void writeReferentDeltaArray(std::vector<uint32_t> raw, std::vector<uint8
     writeInterleaved(flat, raw.size(), 4, out);
 }
 
+// One instance's place in the file's shared string table. Kept instead of the
+// string while a file is read, because thousands of instances may name the
+// same long one.
+struct SharedStringIndex { uint32_t index = 0; };
+
+// One property's values for every instance of a class, as an array of the
+// type the file says. This is far smaller than one Variant per value, whose
+// size is that of the largest alternative.
+using Column = std::variant<
+    std::vector<std::string>, std::vector<bool>, std::vector<int32_t>, std::vector<float>,
+    std::vector<double>, std::vector<UDim>, std::vector<UDim2>, std::vector<Ray>,
+    std::vector<Faces>, std::vector<Axes>, std::vector<BrickColor>, std::vector<Color3>,
+    std::vector<Vector2>, std::vector<Vector3>, std::vector<CFrame>, std::vector<EnumValue>,
+    std::vector<Ref>, std::vector<Vector3int16>, std::vector<NumberSequence>,
+    std::vector<ColorSequence>, std::vector<NumberRange>, std::vector<Rect>,
+    std::vector<PhysicalProperties>, std::vector<Color3uint8>, std::vector<int64_t>,
+    std::vector<SharedStringIndex>, std::vector<Bytecode>, std::vector<OptionalCFrame>,
+    std::vector<UniqueId>, std::vector<Font>, std::vector<SecurityCapabilities>,
+    std::vector<Content>>;
+
+template <typename T>
+Result<Column> toColumn(Result<std::vector<T>> values) {
+    if (!values) return values.error();
+    return Column(std::move(values.value()));
+}
+
+// Decodes one property's array of `count` values, stored as `size` bytes of
+// `data` in `type`'s on-disk encoding. `Ref` and `Content` object values carry
+// the raw file referent, as with decodeValueArray.
+Result<Column> decodeColumn(TypeId type, const uint8_t* data, size_t size, size_t count,
+                            const CodecContext& ctx);
+
+size_t columnSize(const Column& column);
+
+// Moves value `index` out of `column` into `out`; a shared string is copied out
+// of `sharedStrings`. Different indices may be taken from different threads.
+void takeValue(Column& column, size_t index, const std::vector<SharedString>& sharedStrings,
+               Variant& out);
+
 // Decodes one property's array of `count` values, stored as `size` bytes of
 // `data` in `type`'s on-disk encoding. `Ref` values carry the raw file
 // referent in `Ref::target`, not yet mapped to an InstanceId; a later stage
@@ -179,8 +221,7 @@ bool isKnownTypeId(uint8_t id);
 // UniqueId, Font, Content). valuecodec_scalar.cpp's dispatch falls through
 // to these for every id its own switch does not handle.
 namespace detail {
-Result<std::vector<Variant>> decodeStructValueArray(TypeId type, const uint8_t* data, size_t size,
-                                                      size_t count, const CodecContext& ctx);
+Result<Column> decodeStructColumn(TypeId type, const uint8_t* data, size_t size, size_t count);
 Status encodeStructValueArray(TypeId type, const std::vector<Variant>& values,
                                std::vector<uint8_t>& out, const CodecContext& ctx);
 }  // namespace detail
